@@ -999,3 +999,17 @@ Proxy
 
 [Continue?]
 Να συνεχίσω;
+
+[Connection lost]
+Η σύνδεση χάθηκε
+
+[The account is not connected to the server, so incoming calls cannot reach you.]
+Ο λογαριασμός δεν είναι συνδεδεμένος στον server και οι εισερχόμενες κλήσεις δεν σας φτάνουν.
+
+[Connection restored]
+Η σύνδεση αποκαταστάθηκε
+
+[You can receive calls again.]
+Μπορείτε ξανά να δέχεστε κλήσεις.
+[Click to open the call history, where you can call back or send an SMS.]
+Πατήστε εδώ για το ιστορικό κλήσεων: από εκεί καλείτε πίσω ή στέλνετε SMS.

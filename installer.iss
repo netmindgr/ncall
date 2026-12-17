@@ -1,6 +1,6 @@
 ; nCall per-user installer. GPL-3.0-or-later.
 #ifndef AppVersion
-  #define AppVersion "0.3.0"
+  #define AppVersion "0.3.1"
 #endif
 #define AppExeName "ncall.exe"
 #ifdef LifecycleTest

@@ -437,8 +437,12 @@ internal sealed class Surface : IDisposable {
         var dot=new System.Windows.Shapes.Ellipse{Width=9,Height=9,Margin=new Thickness(1,0,7,0),VerticalAlignment=VerticalAlignment.Center};
         var statusRow=new StackPanel{Orientation=Orientation.Horizontal,Margin=new Thickness(0,0,0,9)};statusRow.Children.Add(dot);statusRow.Children.Add(status);
         System.Windows.Automation.AutomationProperties.SetLiveSetting(status,System.Windows.Automation.AutomationLiveSetting.Polite);
+        // Shown only after a failed registration (red): tries again at once (ID_NM_RECONNECT, mainDlg.cpp).
+        var reconnect=Button("Επανασύνδεση",()=>Native.Command(parent,32827));reconnect.Margin=new Thickness(10,0,0,0);reconnect.Padding=new Thickness(8,1,8,1);reconnect.FontSize=12;reconnect.VerticalAlignment=VerticalAlignment.Center;reconnect.Visibility=Visibility.Collapsed;
+        reconnect.ToolTip="Νέα προσπάθεια σύνδεσης στον server τώρα";statusRow.Children.Add(reconnect);
         refresh.Add(()=>{var c=Find(6005);string text=c==null?"Χωρίς λογαριασμό":Host.Translate(Native.Text(c.H));if(status.Text!=text)status.Text=text;
-            Color color=StatusColor(text);var current=dot.Fill as SolidColorBrush;if(current==null||current.Color!=color){var brush=new SolidColorBrush(color);brush.Freeze();dot.Fill=brush;}});
+            Color color=StatusColor(text);var current=dot.Fill as SolidColorBrush;if(current==null||current.Color!=color){var brush=new SolidColorBrush(color);brush.Freeze();dot.Fill=brush;}
+            var show=color==Red?Visibility.Visible:Visibility.Collapsed;if(reconnect.Visibility!=show)reconnect.Visibility=show;});
         panel.Children.Add(statusRow);var nav=new UniformGrid{Columns=3,Margin=new Thickness(0,5,0,16)};string[] names={"Κλήση","Ιστορικό","Επαφές"};for(int i=0;i<3;i++){int n=i;var b=Button(names[i],()=>{if(tab!=null){Native.Notify(tab.H,-552);Native.SendMessage(tab.H,0x130c,new IntPtr(n),IntPtr.Zero);Native.Notify(tab.H,-551);}},i==selectedTab);b.Margin=new Thickness(2);nav.Children.Add(b);}nav.Margin=new Thickness(0,5,0,12);panel.Children.Add(nav);body.Children.Add(panel);if(selectedTab==0){var content=new StackPanel();var sc=new ScrollViewer{Content=content,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};Grid.SetRow(sc,1);body.Children.Add(sc);Phone(content);}
         // History / contacts: the list fills the remaining height and scrolls by itself (a list inside a ScrollViewer never scrolls).
         else{var lists=new DockPanel();Grid.SetRow(lists,1);body.Children.Add(lists);Listing(lists,selectedTab==1?1027:1030);}}

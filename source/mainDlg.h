@@ -122,6 +122,8 @@ public:
     void PublishStatus(bool online = true, bool init = false);
     void TrayIconUpdateTip();
     void BaloonPopup(CString title, CString message, DWORD flags = NIIF_WARNING, UINT id = MSIP_BALOON_DEFAULT);
+    // Windows notification for a missed call; a click opens the call history on that call.
+    void NotifyMissedCall(CString callId, CString caller);
     void SwitchDND(int state = -1, bool update = false);
     bool GotoTabLParam(LPARAM lParam);
     bool GotoTab(int i) override;
@@ -148,6 +150,9 @@ public:
     void OnTimerCall();
     void OnTimerVersion();
     void OnTimerNetworkChange();
+    // Registers the account again after resume, when the network returns, or from the 30 s watchdog.
+    bool RegisterAgain(bool manual, bool networkUp = false);
+    void RegistrationWatchdog();
 
     void UsersDirectoryLoad(bool update = false);
     afx_msg LRESULT onUsersDirectoryLoaded(WPARAM wParam, LPARAM lParam);
@@ -200,6 +205,10 @@ protected:
 
     DWORD m_lastInputTime = 0;
     int m_idleCounter = 0;
+    int m_regWatchTicks = 0;
+    time_t m_regLostSince = 0;
+    bool m_regLostNotified = false;
+    CString m_missedCallId;
     pjrpid_activity m_PresenceStatus = PJRPID_ACTIVITY_UNKNOWN;
     bool newMessages = false;
 
@@ -282,6 +291,7 @@ public:
     afx_msg void OnMenuHelp();
     afx_msg void OnMenuAbout();
     afx_msg void OnMenuSupport();
+    afx_msg void OnReconnect();
     CString SupportDiagnostics();
     afx_msg void OnNmAccount();
     afx_msg void OnPaint();

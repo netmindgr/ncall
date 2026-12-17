@@ -17,8 +17,8 @@
  */
 
 #pragma once
-#define _GLOBAL_VERSION "0.3.0"
-#define _GLOBAL_VERSION_COMMA 0,3,0,0
+#define _GLOBAL_VERSION "0.3.1"
+#define _GLOBAL_VERSION_COMMA 0,3,1,0
 #define _GLOBAL_TIMESTAMP 1789417397
 #define _GLOBAL_KEY "*********"
 // Voice build; video disabled.

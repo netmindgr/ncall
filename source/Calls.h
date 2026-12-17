@@ -39,6 +39,7 @@ public:
     void OnCreated();
     void Add(pj_str_t id, CString address, CString name, CString commands, int type, call_user_data* user_data);
     void DeleteAll();
+    void SelectByCallId(CString callId);
     void SetName(pj_str_t id, CString name);
     void SetDuration(pj_str_t id, int sec, int total);
     void SetInfo(pj_str_t id, CString info);

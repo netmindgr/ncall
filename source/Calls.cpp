@@ -609,6 +609,27 @@ void Calls::DeleteAll()
     CallsClear();
 }
 
+void Calls::SelectByCallId(CString callId)
+{
+    std::unique_ptr<Call> call = m_callsService->GetCallByCallId(callId);
+    if (!call) {
+        return;
+    }
+    int nItem = FindListItem(call->id);
+    if (nItem == -1) {
+        // A search left in the history hides the call: clear it (the list reloads on change).
+        FilterReset();
+        nItem = FindListItem(call->id);
+    }
+    // Never leave another caller selected: "Κλήση" and "SMS" act on the selection.
+    m_list.SetItemState(-1, 0, LVIS_SELECTED | LVIS_FOCUSED);
+    if (nItem == -1) {
+        return;
+    }
+    m_list.SetItemState(nItem, LVIS_SELECTED | LVIS_FOCUSED, LVIS_SELECTED | LVIS_FOCUSED);
+    m_list.EnsureVisible(nItem, FALSE);
+}
+
 void Calls::SetName(pj_str_t id, CString name)
 {
     CString callId = MSIP::PjToStr(&id);

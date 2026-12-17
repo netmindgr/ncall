@@ -954,6 +954,7 @@ void MessagesDlg::OnEndCall(pjsua_call_info* call_info, call_user_data* user_dat
         aor = (!sipuri.user.IsEmpty() ? sipuri.user + _T("@") : _T("")) + sipuri.domain;
         name = mainDlg->GetNameForCall(sipuri, user_data);
     }
+    bool missedNotified = false;
     if (call_info->role == PJSIP_ROLE_UAS && call_info->connect_duration.sec == 0 && call_info->connect_duration.msec == 0) {
         bool ignore = false;
         bool declined = false;
@@ -973,6 +974,18 @@ void MessagesDlg::OnEndCall(pjsua_call_info* call_info, call_user_data* user_dat
             }
             else if (info.IsEmpty()) {
                 info = _T("Missed Call");
+            }
+            // Windows notification, not in "Do not disturb" and not for calls the user declined.
+            if (!declined && !elsewhere && !accountSettings.DND) {
+                CString caller = name;
+                if (caller.IsEmpty()) {
+                    caller = !sipuri.user.IsEmpty() ? sipuri.user : aor;
+                }
+                else if (!sipuri.user.IsEmpty() && caller.Find(sipuri.user) == -1) {
+                    caller.AppendFormat(_T(" (%s)"), (LPCTSTR)sipuri.user);
+                }
+                mainDlg->NotifyMissedCall(MSIP::PjToStr(&call_info->call_id), caller);
+                missedNotified = true;
             }
         }
     }
@@ -1051,7 +1064,7 @@ void MessagesDlg::OnEndCall(pjsua_call_info* call_info, call_user_data* user_dat
     mainDlg->UpdateWindowText(_T("-"));
 
     if (call_info->state == PJSIP_INV_STATE_DISCONNECTED && call_info->last_status != 200) {
-        if (accountSettings.singleMode) {
+        if (accountSettings.singleMode && !missedNotified) {
             if (call_info->last_status == 487 || (call_info->role == PJSIP_ROLE_UAS && (call_info->last_status == 486 || call_info->last_status == 600 || call_info->last_status == 603))) {
                 //don't show
             }

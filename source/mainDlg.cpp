@@ -272,6 +272,11 @@ LRESULT CmainDlg::onRegState2(WPARAM wParam, LPARAM lParam)
     }
 
     if (code == 200) {
+        m_regLostSince = 0;
+        if (m_regLostNotified) {
+            m_regLostNotified = false;
+            BaloonPopup(Translate(_T("Connection restored")), Translate(_T("You can receive calls again.")), NIIF_INFO);
+        }
         Subscribe();
         if (accountSettings.usersDirectory.Find(_T("%s")) != -1 || accountSettings.usersDirectory.Find(_T("{")) != -1) {
             UsersDirectoryLoad();
@@ -1915,6 +1920,7 @@ BEGIN_MESSAGE_MAP(CmainDlg, CBaseDialog)
     ON_BN_CLICKED(IDC_NM_ACCOUNT, OnNmAccount)
     ON_COMMAND(ID_APP_ABOUT, OnMenuAbout)
     ON_COMMAND(ID_SUPPORT, OnMenuSupport)
+    ON_COMMAND(ID_NM_RECONNECT, OnReconnect)
     ON_WM_CREATE()
     ON_WM_SYSCOMMAND()
     ON_WM_QUERYENDSESSION()
@@ -2457,10 +2463,22 @@ void CmainDlg::BaloonPopup(CString title, CString message, DWORD flags, UINT id)
         StringCchCopy(tnd.szInfo, _countof(tnd.szInfo), message);
         StringCchCopy(tnd.szInfoTitle, _countof(tnd.szInfoTitle), title);
         tnd.dwInfoFlags = flags;
-        tnd.uFlags = NIF_INFO | NIF_ICON;
-        tnd.hIcon = iconSmall;
+        // Keep the current tray icon (missed call, not connected): only the notification changes.
+        tnd.uFlags = NIF_INFO;
+        if (!tnd.hIcon) {
+            tnd.uFlags |= NIF_ICON;
+            tnd.hIcon = iconSmall;
+        }
         Shell_NotifyIcon(NIM_MODIFY, &tnd);
     }
+}
+
+void CmainDlg::NotifyMissedCall(CString callId, CString caller)
+{
+    m_missedCallId = callId;
+    CString message;
+    message.Format(_T("%s\r\n%s"), (LPCTSTR)caller, (LPCTSTR)Translate(_T("Click to open the call history, where you can call back or send an SMS.")));
+    BaloonPopup(Translate(_T("Missed Call")), message, NIIF_INFO, MSIP_BALOON_MISSED);
 }
 
 void CmainDlg::SwitchDND(int state, bool update)
@@ -2749,6 +2767,16 @@ LRESULT CmainDlg::onTrayNotify(WPARAM wParam, LPARAM lParam)
     case NIN_BALLOONUSERCLICK:
         if (tndId == MSIP_BALOON_WEBSITE) {
             OnMenuWebsite();
+        }
+        else if (tndId == MSIP_BALOON_MISSED) {
+            // Call history with the missed call selected, so "SMS" and "Κλήση" act on it at once.
+            onTrayNotify(NULL, WM_LBUTTONUP);
+            GotoTabLParam((LPARAM)pageCalls);
+            if (missed) {
+                missed = false;
+                UpdateWindowText();
+            }
+            pageCalls->SelectByCallId(m_missedCallId);
         }
         else {
             onTrayNotify(NULL, WM_LBUTTONUP);
@@ -3107,6 +3135,9 @@ void CmainDlg::OnTimerNetworkChange()
     }
     //--
     if (!MSIP::IsNetworkChanged()) {
+        // Same route as before (e.g. back on the same Wi-Fi after sleep): nothing to
+        // update, but an account that failed while the network was down registers now.
+        RegisterAgain(false, true);
         return;
     }
     //--  
@@ -3160,7 +3191,129 @@ void CmainDlg::OnTimerNetworkChange()
             statistics.winNetworkChanged4++;
             statistics.winNetworkChangedTimeError = CTime::GetCurrentTime().GetTime();
             statistics.winNetworkChanged4Error = status;
+            RegisterAgain(false, true);
         }
+    }
+}
+
+static void register_again_cb(void* user_data)
+{
+    pjsua_acc_id acc_id = (pjsua_acc_id)(INT_PTR)user_data;
+    if (pjsua_acc_is_valid(acc_id)) {
+        MSIP::PortKnock();
+        pjsua_acc_set_registration(acc_id, PJ_TRUE);
+    }
+}
+
+// Sends a new REGISTER for the main account when it is not registered and no attempt is
+// running. Automatic calls (manual = false) act only after temporary failures (no answer,
+// network or server errors) or a REGISTER that was never sent; a wrong password or an
+// unknown user waits for the user, so the server is not asked again and again.
+// networkUp: the network has just returned, so a pending PJSIP retry is brought forward.
+bool CmainDlg::RegisterAgain(bool manual, bool networkUp)
+{
+    if (!is_pjsua_running() || !pjsua_acc_is_valid(account)) {
+        return false;
+    }
+    pjsua_acc_info info;
+    if (pjsua_acc_get_info(account, &info) != PJ_SUCCESS || !info.has_registration) {
+        return false;
+    }
+    if (info.status / 100 == 2 && info.expires > 0) {
+        return false;
+    }
+    pjsua_acc* acc = &pjsua_var.acc[account];
+    bool busy = false;
+    bool retryPending = false;
+    PJSUA_LOCK();
+    if (acc->regc) {
+        pjsip_regc_info regcInfo;
+        if (pjsip_regc_get_info(acc->regc, &regcInfo) == PJ_SUCCESS) {
+            busy = regcInfo.is_busy != PJ_FALSE;
+        }
+    }
+    busy = busy || acc->ip_change_op != PJSUA_IP_CHANGE_OP_NULL;
+    retryPending = acc->auto_rereg.timer.id != PJ_FALSE;
+    PJSUA_UNLOCK();
+    if (busy) {
+        return false;
+    }
+    if (!manual) {
+        int code = info.status;
+        bool temporary = code == PJSIP_SC_TRYING || code == PJSIP_SC_REQUEST_TIMEOUT
+            || code == PJSIP_SC_TEMPORARILY_UNAVAILABLE || code / 100 == 5 || code / 100 == 6;
+        if (!temporary || (retryPending && !networkUp)) {
+            return false;
+        }
+    }
+    if (retryPending) {
+        PJSUA_LOCK();
+        if (acc->auto_rereg.timer.id) {
+            acc->auto_rereg.timer.id = PJ_FALSE;
+            pjsua_cancel_timer(&acc->auto_rereg.timer);
+        }
+        PJSUA_UNLOCK();
+    }
+    PJ_LOG(3, (THIS_FILENAME, "Registering again (%s, last status %d)",
+        manual ? "manual" : (networkUp ? "network up" : "watchdog"), info.status));
+    // Port knock and REGISTER run on the PJSIP worker thread: resolving the server
+    // name can take seconds and must not freeze the window.
+    return pjsua_schedule_timer2(&register_again_cb, (void*)(INT_PTR)account, 0) == PJ_SUCCESS;
+}
+
+// Runs every 30 s. Keeps trying while the account is not registered and the computer is
+// online, and tells the user once when this lasts longer than a minute and a half.
+void CmainDlg::RegistrationWatchdog()
+{
+    bool lost = false;
+    int status = 0;
+    if (is_pjsua_running() && pjsua_acc_is_valid(account)) {
+        pjsua_acc_info info;
+        if (pjsua_acc_get_info(account, &info) == PJ_SUCCESS && info.has_registration) {
+            status = info.status;
+            lost = !(info.status / 100 == 2 && info.expires > 0);
+        }
+    }
+    if (!lost || !MSIP::IsConnectedToNetworkCOM()) {
+        m_regLostSince = 0;
+        return;
+    }
+    time_t now = time(NULL);
+    if (!m_regLostSince) {
+        m_regLostSince = now;
+    }
+    RegisterAgain(false);
+    // A wrong password already has its own message (UpdateWindowText).
+    if (!m_regLostNotified && now - m_regLostSince >= 90 && status != 401 && status != 403
+        && !messagesDlg->GetCallsCount()) {
+        m_regLostNotified = true;
+        PJ_LOG(3, (THIS_FILENAME, "Not registered for %d s (status %d): user notified", (int)(now - m_regLostSince), status));
+        BaloonPopup(Translate(_T("Connection lost")),
+            Translate(_T("The account is not connected to the server, so incoming calls cannot reach you.")), NIIF_WARNING);
+    }
+}
+
+// Status line "Reconnect" button and menu: try now, whatever the last answer was.
+void CmainDlg::OnReconnect()
+{
+    // Repeated clicks within 3 s count once, so the server is not flooded.
+    static DWORD lastClick = 0;
+    DWORD nowTick = GetTickCount();
+    if (lastClick && nowTick - lastClick < 3000) {
+        return;
+    }
+    lastClick = nowTick;
+    if (!is_pjsua_running()) {
+        return;
+    }
+    if (!pjsua_acc_is_valid(account)) {
+        PJAccountAdd();
+        return;
+    }
+    if (RegisterAgain(true)) {
+        CString connecting;
+        connecting.Format(_T("%s..."), Translate(_T("Connecting")));
+        UpdateWindowText(connecting, IDI_DEFAULT);
     }
 }
 
@@ -3414,6 +3567,11 @@ void CmainDlg::OnTimer(UINT_PTR TimerVal)
     }
     else
                                             if (TimerVal == IDT_TIMER_IDLE) {
+                                                // Every 6 ticks of 5 s: registration watchdog (also while "Do Not Disturb").
+                                                if (++m_regWatchTicks >= 6) {
+                                                    m_regWatchTicks = 0;
+                                                    RegistrationWatchdog();
+                                                }
                                                 if (is_pjsua_running() && m_PresenceStatus != PJRPID_ACTIVITY_BUSY) {
                                                     //--
                                                     LASTINPUTINFO lii;
@@ -4109,6 +4267,11 @@ void CmainDlg::PJAccountConfig(pjsua_acc_config * acc_cfg, Account * account)
     }
 
     acc_cfg->reg_timeout = account->registerRefresh;
+    // After a failed registration: first retry within seconds, then every minute
+    // (PJSIP default is 5 minutes), spread by a random +/- 10 s.
+    acc_cfg->reg_first_retry_interval = 5;
+    acc_cfg->reg_retry_interval = 60;
+    acc_cfg->reg_retry_random_interval = 10;
 
     if (account->srtp == _T("optional")) {
         acc_cfg->use_srtp = PJMEDIA_SRTP_OPTIONAL;

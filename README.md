@@ -6,7 +6,7 @@
 
 ## Λειτουργίες
 
-- **Κλήσεις:** εισερχόμενες και εξερχόμενες κλήσεις, αναμονή, μεταφορά, προώθηση, συνδιάσκεψη και «Μην ενοχλείτε».
+- **Κλήσεις:** εισερχόμενες και εξερχόμενες κλήσεις, αναμονή, μεταφορά, προώθηση, συνδιάσκεψη και «Μην ενοχλείτε». Ειδοποίηση για αναπάντητες κλήσεις και αυτόματη επανασύνδεση μετά από ξύπνημα του υπολογιστή ή διακοπή δικτύου.
 - **Ασφάλεια:** κρυπτογράφηση σήματος (TLS) με έλεγχο πιστοποιητικού και κρυπτογράφηση ήχου (SRTP).
 - **Λογαριασμοί:**
   - ρύθμιση με ένα αρχείο `.ncall` από τον πάροχο ή τη netmind: διπλό κλικ και πληκτρολογείτε μόνο τον κωδικό·
@@ -74,7 +74,7 @@ Free code signing provided by [SignPath.io](https://about.signpath.io/), certifi
 
 nCall is a free and open-source SIP softphone for Windows 10 and 11 with a Greek user interface. It works with any SIP provider or PBX. It is based on [MicroSIP](https://www.microsip.org/) and [PJSIP](https://www.pjsip.org/) and is licensed under **GPL-3.0-or-later**.
 
-- **Features:** incoming and outgoing calls, hold, transfer, forwarding, conference, do-not-disturb; TLS with certificate verification and SRTP; multiple accounts and one-click account setup files (`.ncall`, never containing the password); contacts import from Google Contacts and Outlook (CSV); `tel:` and `sip:` links; optional SMS sending through the user's own SMS provider account, with ready-made messages; light, dark and automatic theme.
+- **Features:** incoming and outgoing calls, hold, transfer, forwarding, conference, do-not-disturb; missed-call notifications and automatic reconnection after sleep or network loss; TLS with certificate verification and SRTP; multiple accounts and one-click account setup files (`.ncall`, never containing the password); contacts import from Google Contacts and Outlook (CSV); `tel:` and `sip:` links; optional SMS sending through the user's own SMS provider account, with ready-made messages; light, dark and automatic theme.
 - **Download:** [`ncall-setup.exe`](https://github.com/netmindgr/ncall/releases/latest/download/ncall-setup.exe) (per-user installer, no administrator rights) or the portable zip from the [releases page](https://github.com/netmindgr/ncall/releases). Each release includes its complete source code (`source.zip`) and SHA-256 checksums.
 - **Build:** release files are built by [GitHub Actions](.github/workflows/release.yml) on GitHub-hosted runners from this repository. Starting with 0.3.0 every release carries a build provenance attestation: `gh attestation verify <file> --repo netmindgr/ncall`. Build instructions: [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 - **Privacy:** nCall sends no usage data. It connects only to the SIP server and the SMS provider configured by the user, and to this GitHub repository to check for updates (can be turned off in Settings). Passwords and keys are stored encrypted with Windows DPAPI.
